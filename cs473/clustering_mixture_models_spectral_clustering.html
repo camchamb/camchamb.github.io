@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clustering with Mixture Models & Spectral Clustering</title>
+<style>
+:root{--ink:#182235;--muted:#5b6678;--paper:#f5f7fb;--card:#fff;--line:#dce3ee;--blue:#2864dc;--teal:#0b9b8a;--orange:#e58a24;--purple:#805ad5;--red:#d94b55}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial}
+header{background:linear-gradient(120deg,#14233d,#244c83);color:white;padding:48px max(24px,calc((100% - 1120px)/2)) 42px}
+header h1{font-size:clamp(2rem,4vw,3.1rem);line-height:1.12;margin:0 0 14px}header p{max-width:850px;color:#e3eaf7;margin:0;font-size:1.08rem}
+main{max-width:1120px;margin:28px auto;padding:0 20px 70px}.intro-grid,.two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;margin:18px 0;box-shadow:0 5px 18px #1c31500a}
+.card h2{margin:0 0 8px;font-size:1.55rem}.card h3{margin:20px 0 6px;font-size:1.12rem}.eyebrow{color:var(--blue);font-weight:750;text-transform:uppercase;letter-spacing:.09em;font-size:.75rem}
+p{margin:9px 0}.muted,.small{color:var(--muted)}.small{font-size:.9rem}.equation{background:#f1f5fb;border:1px solid #e1e8f2;border-radius:10px;padding:13px 16px;margin:12px 0;overflow-x:auto;font-family:Georgia,serif;font-size:1.08rem;color:#172b4d}
+.mathline{font-family:Georgia,serif;font-size:1.04rem}.step{border-left:3px solid var(--blue);padding:3px 0 3px 14px;margin:15px 0}
+.pill{display:inline-block;background:#eaf0ff;color:#2455b7;border-radius:99px;padding:3px 10px;font-size:.78rem;font-weight:700}
+.controls{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:12px 0}
+label{font-size:.88rem;font-weight:650;display:flex;flex-direction:column;gap:4px;color:#344158}
+input[type=range],select{accent-color:var(--blue)}select,button{border:1px solid #cbd5e3;border-radius:9px;padding:8px 11px;background:white;color:var(--ink);font:inherit}
+button{cursor:pointer;font-weight:650}button.primary{background:var(--blue);border-color:var(--blue);color:white}button:hover{filter:brightness(.96)}
+canvas{width:100%;height:390px;display:block;border:1px solid var(--line);border-radius:12px;background:#fbfcff}
+.canvas-note{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:.82rem;color:var(--muted);margin-top:7px}
+.metric-row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.metric{background:#f5f7fb;border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:120px}.metric strong{display:block;font-size:1.15rem}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:.93rem}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#f4f7fb}
+details{border:1px solid var(--line);border-radius:10px;padding:10px 13px;margin:10px 0}summary{cursor:pointer;font-weight:700}
+.callout{background:#fff8e9;border-left:4px solid var(--orange);padding:12px 15px;border-radius:8px;margin:14px 0}
+.good{background:#eaf8f5;border-left:4px solid var(--teal);padding:12px 15px;border-radius:8px;margin:14px 0}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}nav a{color:var(--blue);text-decoration:none;border:1px solid var(--line);background:white;border-radius:99px;padding:6px 12px;font-size:.88rem}
+footer{text-align:center;color:var(--muted);font-size:.85rem;padding:20px}
+@media(max-width:760px){.intro-grid,.two-col{grid-template-columns:1fr}canvas{height:330px}header{padding:35px 22px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow" style="color:#a9c7ff">Interactive learning module</div>
+  <h1>Clustering with Mixture Models<br>&amp; Spectral Clustering</h1>
+  <p>Build the intuition first, then derive the mathematics step by step. Explore how Gaussian mixture models describe overlapping groups, and how spectral clustering discovers groups connected by shape rather than distance alone.</p>
+</header>
+<main>
+<nav><a href="#foundations">Clustering basics</a><a href="#gmm">Mixture models</a><a href="#em">EM algorithm</a><a href="#spectral">Spectral clustering</a><a href="#compare">Compare</a></nav>
+
+<section id="foundations" class="card">
+<div class="eyebrow">01 · Foundations</div><h2>What does clustering try to do?</h2>
+<p>Clustering is an <b>unsupervised learning</b> task: we have observations but no correct class labels. The goal is to organize observations into groups whose members are similar under some notion of similarity.</p>
+<div class="intro-grid">
+<div><h3>Data as points</h3><p>Imagine each observation is represented by two features, such as height and weight. A point is a vector:</p><div class="equation">xᵢ = [xᵢ₁, xᵢ₂]ᵀ ∈ ℝ²</div><p class="small">With n observations, the dataset is X = {x₁, …, xₙ}.</p></div>
+<div><h3>Two different meanings of a cluster</h3><ul><li><b>Distribution view:</b> points are generated by hidden probability distributions.</li><li><b>Graph view:</b> points are connected when they are similar; clusters are densely connected regions separated by weak connections.</li></ul></div>
+</div>
+<div class="callout"><b>Important:</b> there is no universally correct clustering. Results depend on the representation, distance/similarity measure, assumptions, and chosen number of clusters.</div>
+<h3>Why compare these two methods?</h3>
+<table><tr><th>Method</th><th>What it assumes</th><th>What it is good at</th></tr>
+<tr><td>Gaussian mixture model (GMM)</td><td>Data are generated by a mixture of probability distributions, often Gaussian-shaped.</td><td>Overlapping, elliptical groups; probabilistic membership; density modeling.</td></tr>
+<tr><td>Spectral clustering</td><td>Similar observations should be connected in a graph.</td><td>Non-convex shapes such as moons, rings, and intertwined groups.</td></tr></table>
+</section>
+
+<section id="gmm" class="card">
+<div class="eyebrow">02 · Gaussian mixture models</div><h2>Representing clusters as probability distributions</h2>
+<p>A Gaussian mixture model says that each point was generated by one of K Gaussian components. A Gaussian is a bell-shaped probability distribution. In two dimensions, its mean sets the center and its covariance sets the size, orientation, and shape.</p>
+<div class="equation">p(x) = Σₖ₌₁ᴷ πₖ 𝒩(x | μₖ, Σₖ)</div>
+<p>Read this as: the probability density of x is the weighted sum of the component densities.</p>
+<div class="two-col">
+<div><h3>Mixture weight πₖ</h3><p>The probability that a randomly selected point came from component k.</p><div class="equation">πₖ ≥ 0, &nbsp; Σₖ πₖ = 1</div></div>
+<div><h3>Mean μₖ</h3><p>The center of component k. In two dimensions:</p><div class="equation">μₖ = [ μₖ₁, μₖ₂ ]ᵀ</div></div>
+<div><h3>Covariance Σₖ</h3><p>Describes spread and correlation between dimensions.</p><div class="equation">Σₖ = [ σ₁₁  σ₁₂ ; σ₂₁  σ₂₂ ]</div><p class="small">The diagonal entries are variances; off-diagonal entries encode how dimensions vary together.</p></div>
+<div><h3>Gaussian density</h3><div class="equation">𝒩(x | μ,Σ) = 1 / √((2π)ᵈ |Σ|) · exp(−½(x−μ)ᵀΣ⁻¹(x−μ))</div><p class="small">The exponent measures squared Mahalanobis distance from the mean.</p></div>
+</div>
+<h3>Interactive figure: move Gaussian components</h3>
+<p>Change the number of components, their spread, and the mixture weights. The colored ellipses show approximate equal-density contours; points are sampled from the mixture.</p>
+<div class="controls">
+<label>Components <select id="gK"><option>2</option><option selected>3</option><option>4</option></select></label>
+<label>Spread <input id="gSpread" type="range" min=".35" max="1.5" step=".05" value=".8"></label>
+<label>Overlap <input id="gOverlap" type="range" min="0" max="1" step=".05" value=".45"></label>
+<button class="primary" id="gResample">Resample points</button>
+</div>
+<canvas id="gmmCanvas" width="900" height="420"></canvas>
+<div class="canvas-note"><span>Each dot is an observation sampled from one component.</span><span>Ellipses are illustrative covariance contours.</span></div>
+<div class="metric-row" id="gMetrics"></div>
+<h3>How does a GMM assign a point?</h3>
+<p>Unlike hard clustering, a GMM can say a point belongs partly to several clusters. This is called a <b>soft assignment</b>.</p>
+<div class="equation">γᵢₖ = P(zᵢ=k | xᵢ) = πₖ 𝒩(xᵢ|μₖ,Σₖ) / Σⱼ πⱼ 𝒩(xᵢ|μⱼ,Σⱼ)</div>
+<p>γᵢₖ is the responsibility component k takes for point i. The responsibilities for a point sum to 1. For example, [0.80, 0.15, 0.05] means component 1 explains the point best, but the model retains uncertainty.</p>
+</section>
+
+<section id="em" class="card">
+<div class="eyebrow">03 · Learning a mixture model</div><h2>The Expectation-Maximization (EM) algorithm</h2>
+<p>We usually do not know the component assignments or the parameters. EM alternates between estimating hidden assignments and updating the parameters. It repeatedly improves the likelihood of the observed data (subject to the usual conditions and implementation details).</p>
+<div class="step"><b>Start with initial parameters.</b><p>Choose initial means μₖ, covariance matrices Σₖ, and mixture weights πₖ. Initialization matters; different starts can converge to different local optima.</p></div>
+<div class="step"><b>E-step — estimate responsibilities.</b><p>Using the current parameters, calculate how responsible each component is for each observation:</p><div class="equation">γᵢₖ ← πₖ 𝒩(xᵢ|μₖ,Σₖ) / Σⱼ πⱼ 𝒩(xᵢ|μⱼ,Σⱼ)</div></div>
+<div class="step"><b>M-step — update parameters.</b><p>First calculate the effective number of points assigned to component k:</p><div class="equation">Nₖ = Σᵢ γᵢₖ</div><p>Then update the mixture weight, mean, and covariance:</p><div class="equation">πₖ ← Nₖ/n &nbsp;&nbsp;&nbsp; μₖ ← (1/Nₖ) Σᵢ γᵢₖ xᵢ</div><div class="equation">Σₖ ← (1/Nₖ) Σᵢ γᵢₖ (xᵢ−μₖ)(xᵢ−μₖ)ᵀ</div></div>
+<div class="step"><b>Repeat until convergence.</b><p>Evaluate the log-likelihood and repeat E-step then M-step until improvement becomes small, a maximum iteration count is reached, or another stopping rule is met.</p></div>
+<h3>Interactive EM laboratory</h3>
+<p>Run EM one iteration at a time. Watch the component centers and covariance ellipses move as responsibilities are recalculated. The chart reports the log-likelihood after each update.</p>
+<div class="controls">
+<label>Dataset <select id="emData"><option value="blobs">Overlapping blobs</option><option value="elongated">Elongated groups</option></select></label>
+<label>Components K <select id="emK"><option>2</option><option selected>3</option><option>4</option></select></label>
+<button id="emReset">Reset initialization</button><button class="primary" id="emStep">Run one EM iteration</button><button id="emRun">Run 10 iterations</button>
+</div>
+<canvas id="emCanvas" width="900" height="420"></canvas>
+<div class="metric-row" id="emMetrics"></div>
+<canvas id="llCanvas" width="900" height="170"></canvas>
+<div class="canvas-note"><span>Colors indicate the most responsible component.</span><span>Likelihood should generally not decrease in exact EM updates.</span></div>
+<details><summary>Why does EM use two steps instead of directly solving everything?</summary><p>The hidden component label zᵢ is unknown. If the labels were known, updating each Gaussian would be straightforward. If the parameters were known, estimating the probability of each label would also be straightforward. EM alternates between these two easier tasks, using expected assignments rather than pretending uncertain labels are certain.</p></details>
+<div class="callout"><b>Practical cautions:</b> scale features thoughtfully; try multiple initializations; guard against nearly singular covariance matrices; select K using domain knowledge or criteria such as BIC/AIC; and remember that a Gaussian component is not automatically a meaningful real-world class.</div>
+</section>
+
+<section id="spectral" class="card">
+<div class="eyebrow">04 · Spectral clustering</div><h2>Turn data into a graph, then cluster the graph</h2>
+<p>Spectral clustering takes a different route. Instead of fitting a probability distribution, it constructs a weighted graph: each observation is a node, and an edge connects observations that are similar. Strong edges mean high similarity.</p>
+<h3>Step 1 — Build an affinity matrix W</h3>
+<p>A common similarity function is the Gaussian/RBF affinity:</p>
+<div class="equation">wᵢⱼ = exp(−||xᵢ−xⱼ||² / (2σ²))</div>
+<p>Nearby points receive weights near 1; distant points receive weights near 0. σ (sigma) controls the neighborhood scale. Another option is a k-nearest-neighbor graph, which keeps only the nearest neighbors of each point.</p>
+<h3>Step 2 — Calculate the degree matrix D</h3>
+<div class="equation">dᵢ = Σⱼ wᵢⱼ &nbsp;&nbsp;&nbsp; D = diag(d₁,d₂,…,dₙ)</div>
+<p>The degree is the total connection strength of a node. D is diagonal because each node has one degree value.</p>
+<h3>Step 3 — Construct a graph Laplacian</h3>
+<div class="equation">L = D − W</div>
+<p>The unnormalized Laplacian L captures graph connectivity. A common normalized version is the symmetric normalized Laplacian:</p>
+<div class="equation">L<sub>sym</sub> = I − D<sup>−1/2</sup> W D<sup>−1/2</sup></div>
+<p>Normalization reduces the influence of nodes with very different degrees. In practice, the choice of Laplacian and graph construction matters.</p>
+<h3>Step 4 — Find eigenvectors</h3>
+<p>An eigenvector v and eigenvalue λ satisfy:</p><div class="equation">L<sub>sym</sub> v = λv</div>
+<p>Eigenvectors reveal large-scale graph structure. For K clusters, take the eigenvectors associated with the K smallest eigenvalues (for the normalized Laplacian, the first eigenvector can be trivial depending on convention). Stack them as columns in U.</p>
+<h3>Step 5 — Embed, then cluster</h3>
+<div class="equation">U ∈ ℝⁿˣᴷ &nbsp; → &nbsp; normalize each row &nbsp; → &nbsp; k-means on the rows</div>
+<p>Each original point is now represented by its row in the spectral embedding. Points in the same graph cluster tend to have similar embedding coordinates, even if their original spatial positions are far apart.</p>
+<div class="good"><b>The key insight:</b> spectral clustering changes the geometry of the problem. It uses graph connectivity to create a representation in which complicated shapes can become easy to separate.</div>
+
+<h3>Interactive spectral clustering laboratory</h3>
+<p>Choose a dataset and adjust the graph. The left panel shows the original data and graph edges. The right panel shows a simplified spectral-style embedding. This teaching visualization uses a normalized affinity-based embedding approximation and a 2D eigenspace illustration; it is designed to expose the pipeline rather than serve as a numerical linear-algebra package.</p>
+<div class="controls">
+<label>Shape <select id="spShape"><option value="moons">Two moons</option><option value="circles">Concentric rings</option><option value="blobs">Separated blobs</option></select></label>
+<label>Neighbors <input id="spK" type="range" min="3" max="18" value="8"></label>
+<label>Scale σ <input id="spSigma" type="range" min=".08" max=".65" step=".01" value=".28"></label>
+<label>Clusters <select id="spClusters"><option>2</option><option selected>2</option><option>3</option></select></label>
+<button class="primary" id="spUpdate">Rebuild graph &amp; embedding</button>
+</div>
+<div class="two-col">
+<div><b>Original data + strongest graph edges</b><canvas id="spCanvas" width="620" height="400"></canvas></div>
+<div><b>Transformed representation</b><canvas id="embedCanvas" width="620" height="400"></canvas></div>
+</div>
+<div class="metric-row" id="spMetrics"></div>
+<div class="canvas-note"><span>Line thickness represents affinity.</span><span>Embedding is a conceptual low-dimensional view.</span></div>
+<h3>Why eigenvectors?</h3>
+<p>The Laplacian has a useful energy identity:</p>
+<div class="equation">fᵀLf = ½ Σᵢⱼ wᵢⱼ(fᵢ−fⱼ)²</div>
+<p>This quantity is small when strongly connected nodes have similar values of f. Minimizing it encourages a smooth signal over the graph. The lowest-eigenvalue eigenvectors are the smoothest nontrivial graph signals, so they expose groups that are weakly connected to one another.</p>
+<details><summary>What is the connection to graph cuts?</summary><p>A cut divides nodes into groups. A good cut has low total edge weight crossing between groups and substantial connectivity inside each group. Directly minimizing a balanced graph-cut objective is difficult (and discrete). Spectral methods relax the discrete assignment into continuous values, solve an eigenvector problem, then discretize the embedding with k-means.</p></details>
+</section>
+
+<section id="compare" class="card">
+<div class="eyebrow">05 · Putting it together</div><h2>When should you use each method?</h2>
+<table><tr><th>Question</th><th>GMM</th><th>Spectral clustering</th></tr>
+<tr><td>What defines similarity?</td><td>Probability under Gaussian components.</td><td>Connectivity in an affinity graph.</td></tr>
+<tr><td>Assignment</td><td>Soft probabilities (or hard labels from the largest responsibility).</td><td>Usually hard labels after k-means in the embedding.</td></tr>
+<tr><td>Shape assumptions</td><td>Each component is Gaussian/elliptical.</td><td>Can find non-convex shapes if the graph captures them.</td></tr>
+<tr><td>Scalability</td><td>Often practical for moderate K and data sizes; covariance choice matters.</td><td>Can be expensive for large n due to graph/eigenvector computation.</td></tr>
+<tr><td>Useful parameters</td><td>K, covariance type, initialization, regularization.</td><td>K, neighborhood construction, k, σ, Laplacian normalization.</td></tr></table>
+<h3>Knowledge check</h3>
+<div class="card" style="background:#f8faff">
+<p><b>1. A point sits between two Gaussian components. What can a GMM return?</b></p>
+<label><input type="radio" name="q1" value="a"> Only one label, with no uncertainty</label><br>
+<label><input type="radio" name="q1" value="b"> A probability/responsibility for each component</label><br>
+<label><input type="radio" name="q1" value="c"> The eigenvector of the point</label>
+<p id="q1feedback" class="small"></p>
+<hr>
+<p><b>2. Why can spectral clustering separate two interlocking moons?</b></p>
+<label><input type="radio" name="q2" value="a"> It replaces the graph with a Gaussian density</label><br>
+<label><input type="radio" name="q2" value="b"> It uses connectivity and an embedding, not only straight-line distance to a center</label><br>
+<label><input type="radio" name="q2" value="c"> It always uses more clusters</label>
+<p id="q2feedback" class="small"></p>
+<button class="primary" id="checkQuiz">Check answers</button>
+</div>
+<h3>Suggested mental model</h3>
+<p><b>GMM:</b> “Which hidden distribution most plausibly generated this point, and how uncertain am I?”</p>
+<p><b>Spectral:</b> “If I connect similar points, what groups emerge from the network’s connectivity pattern?”</p>
+</section>
+<footer>Interactive teaching resource · All visualizations run locally in this file. No external libraries or network connection required.</footer>
+</main>
+<script>
+const colors=['#2864dc','#e58a24','#0b9b8a','#805ad5','#d94b55'];
+function randn(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+function clear(c){let x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);return x}
+function axes(ctx,w,h){ctx.strokeStyle='#e8edf5';ctx.lineWidth=1;for(let i=1;i<8;i++){ctx.beginPath();ctx.moveTo(i*w/8,0);ctx.lineTo(i*w/8,h);ctx.stroke()}for(let i=1;i<6;i++){ctx.beginPath();ctx.moveTo(0,i*h/6);ctx.lineTo(w,i*h/6);ctx.stroke()}}
+function drawPoints(ctx,pts,labels,w,h,rad=4){pts.forEach((p,i)=>{ctx.beginPath();ctx.arc(p[0]*w,p[1]*h,rad,0,Math.PI*2);ctx.fillStyle=colors[(labels?labels[i]:0)%colors.length];ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.stroke()})}
+function sampleMixture(K=3,spread=.8,overlap=.45,n=180){let centers=[[.25,.32],[.72,.34],[.5,.72],[.2,.75]],pts=[],labs=[];for(let i=0;i<n;i++){let k=Math.floor(Math.random()*K),c=centers[k%4];let x=c[0]+randn()*spread*.09,y=c[1]+randn()*spread*.09;let mix=overlap*.13;pts.push([Math.max(.03,Math.min(.97,x+randn()*mix)),Math.max(.03,Math.min(.97,y+randn()*mix))]);labs.push(k)}return {pts,labs,centers:centers.slice(0,K)}}
+let gm=sampleMixture();
+function drawGMM(){let c=document.getElementById('gmmCanvas'),ctx=clear(c),K=+gK.value,s=+gSpread.value,o=+gOverlap.value;gm=sampleMixture(K,s,o);axes(ctx,c.width,c.height);gm.centers.forEach((p,i)=>{ctx.save();ctx.translate(p[0]*c.width,p[1]*c.height);ctx.strokeStyle=colors[i];ctx.lineWidth=3;ctx.setLineDash([7,4]);ctx.beginPath();ctx.ellipse(0,0,s*55+o*25,s*43+o*20,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.arc(0,0,7,0,Math.PI*2);ctx.fillStyle=colors[i];ctx.fill();ctx.restore()});drawPoints(ctx,gm.pts,gm.labs,c.width,c.height,3.5);document.getElementById('gMetrics').innerHTML=`<div class="metric"><strong>${K}</strong><span class="small">components</span></div><div class="metric"><strong>${gm.pts.length}</strong><span class="small">sampled observations</span></div><div class="metric"><strong>${(1/K).toFixed(2)}</strong><span class="small">equal mixture weight</span></div>`}
+['gK','gSpread','gOverlap'].forEach(id=>document.getElementById(id).addEventListener('input',drawGMM));gResample.onclick=drawGMM;drawGMM();
+
+// EM teaching implementation: diagonal covariance, normalized coordinates.
+let em={};
+function makeData(type){let a=[];for(let i=0;i<210;i++){let k=i%3,centers=type==='elongated'?[[.22,.25],[.72,.28],[.53,.75]]:[[.28,.32],[.68,.35],[.5,.72]],cx=centers[k][0],cy=centers[k][1],sx=type==='elongated'?.10:.065,sy=type==='elongated'?.035:.065;a.push([cx+randn()*sx,cy+randn()*sy])}return a}
+function emReset(){let data=makeData(emData.value),K=+emK.value,means=[];for(let k=0;k<K;k++)means.push(data[Math.floor(Math.random()*data.length)].slice());em={data,means,vars:Array(K).fill(0).map(()=>[.018,.018]),weights:Array(K).fill(1/K),resp:[],iter:0,ll:[]};emCalc();drawEM()}
+function gaussianDiag(x,m,v){let dx=x[0]-m[0],dy=x[1]-m[1];return Math.exp(-.5*(dx*dx/v[0]+dy*dy/v[1]))/(2*Math.PI*Math.sqrt(v[0]*v[1]))}
+function emCalc(){let {data,means,vars,weights}=em,K=means.length;em.resp=[];let ll=0;data.forEach(x=>{let vals=means.map((m,k)=>weights[k]*gaussianDiag(x,m,vars[k])),sum=vals.reduce((a,b)=>a+b,0)+1e-100;ll+=Math.log(sum);em.resp.push(vals.map(v=>v/sum))});em.ll.push(ll)}
+function emStep(){let K=em.means.length,n=em.data.length,N=Array(K).fill(0),means=Array(K).fill(0).map(()=>[0,0]);em.data.forEach((x,i)=>{for(let k=0;k<K;k++){let r=em.resp[i][k];N[k]+=r;means[k][0]+=r*x[0];means[k][1]+=r*x[1]}});for(let k=0;k<K;k++){means[k][0]/=N[k]+1e-9;means[k][1]/=N[k]+1e-9}let vars=Array(K).fill(0).map(()=>[0,0]);em.data.forEach((x,i)=>{for(let k=0;k<K;k++){let r=em.resp[i][k];vars[k][0]+=r*(x[0]-means[k][0])**2;vars[k][1]+=r*(x[1]-means[k][1])**2}});for(let k=0;k<K;k++){vars[k][0]=Math.max(.001,vars[k][0]/N[k]);vars[k][1]=Math.max(.001,vars[k][1]/N[k])}em.means=means;em.vars=vars;em.weights=N.map(v=>v/n);em.iter++;emCalc();drawEM()}
+function drawEM(){let c=emCanvas,ctx=clear(c);axes(ctx,c.width,c.height);let labels=em.resp.map(r=>r.indexOf(Math.max(...r)));drawPoints(ctx,em.data,labels,c.width,c.height,3.5);em.means.forEach((m,k)=>{ctx.save();ctx.translate(m[0]*c.width,m[1]*c.height);ctx.strokeStyle=colors[k];ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(0,0,Math.sqrt(em.vars[k][0])*c.width*2,Math.sqrt(em.vars[k][1])*c.height*2,0,0,Math.PI*2);ctx.stroke();ctx.fillStyle=colors[k];ctx.beginPath();ctx.arc(0,0,8,0,Math.PI*2);ctx.fill();ctx.restore()});document.getElementById('emMetrics').innerHTML=`<div class="metric"><strong>${em.iter}</strong><span class="small">iterations</span></div><div class="metric"><strong>${em.ll.at(-1).toFixed(1)}</strong><span class="small">log-likelihood</span></div><div class="metric"><strong>${em.means.length}</strong><span class="small">components</span></div>`;let lc=llCanvas,lctx=clear(lc),max=Math.max(...em.ll),min=Math.min(...em.ll);lctx.strokeStyle=colors[0];lctx.lineWidth=2.5;lctx.beginPath();em.ll.forEach((v,i)=>{let x=20+i/(Math.max(1,em.ll.length-1))*(lc.width-40),y=lc.height-18-(v-min)/(max-min||1)*(lc.height-36);i?lctx.lineTo(x,y):lctx.moveTo(x,y)});lctx.stroke();lctx.fillStyle='#5b6678';lctx.font='13px sans-serif';lctx.fillText('Log-likelihood by iteration',12,16)}
+emReset.onclick=emReset;emStep.onclick=emStep;emRun.onclick=()=>{for(let i=0;i<10;i++)emStep()};emData.onchange=emReset;emK.onchange=emReset;emReset();
+
+// Spectral illustration: generate moons/rings/blobs; build kNN graph; diffusion-style embedding from graph coordinates.
+function makeShape(shape){let p=[],lab=[];let n=180;for(let i=0;i<n;i++){let t=Math.random()*Math.PI*2,u=Math.random();if(shape==='moons'){let a=i<n/2?0:1,ang=Math.random()*Math.PI;p.push(a===0?[.22+.27*Math.cos(ang)+randn()*.018,.42+.22*Math.sin(ang)+randn()*.018]:[.50+.27*Math.cos(ang)+randn()*.018,.58-.22*Math.sin(ang)+randn()*.018]);lab.push(a)}else if(shape==='circles'){let a=i<n/2?0:1,r=a===0?.17:.34;p.push([.5+r*Math.cos(t)+randn()*.014,.5+r*Math.sin(t)+randn()*.014]);lab.push(a)}else{let a=i%3,cs=[[.25,.3],[.72,.32],[.5,.73]];p.push([cs[a][0]+randn()*.055,cs[a][1]+randn()*.055]);lab.push(a)}}return {p,lab}}
+let spData;
+function spectralBuild(){spData=makeShape(spShape.value);let p=spData.p,n=p.length,k=+spK.value,sig=+spSigma.value,edges=[],degree=Array(n).fill(0);for(let i=0;i<n;i++){let ds=p.map((q,j)=>({j,d:(p[i][0]-q[0])**2+(p[i][1]-q[1])**2})).filter(x=>x.j!==i).sort((a,b)=>a.d-b.d).slice(0,k);ds.forEach(o=>{let w=Math.exp(-o.d/(2*sig*sig));if(i<o.j){edges.push([i,o.j,w]);degree[i]+=w;degree[o.j]+=w}})}// A smooth graph coordinate: local weighted neighbor displacement, scaled for visual teaching.
+let emb=p.map((q,i)=>{let sx=0,sy=0,sw=0;edges.forEach(([a,b,w])=>{let j=a===i?b:b===i?a:-1;if(j>=0){sx+=w*p[j][0];sy+=w*p[j][1];sw+=w}});return sw?[sx/sw,sy/sw]:q});let cx=emb.reduce((s,q)=>s+q[0],0)/n,cy=emb.reduce((s,q)=>s+q[1],0)/n;emb=emb.map(q=>[.5+(q[0]-cx)*1.8,.5+(q[1]-cy)*1.8]);drawSpectral(p,edges,emb);document.getElementById('spMetrics').innerHTML=`<div class="metric"><strong>${n}</strong><span class="small">graph nodes</span></div><div class="metric"><strong>${edges.length}</strong><span class="small">undirected edges</span></div><div class="metric"><strong>${k}</strong><span class="small">nearest neighbors</span></div><div class="metric"><strong>${sig.toFixed(2)}</strong><span class="small">RBF scale σ</span></div>`}
+function drawSpectral(p,edges,emb){let c=spCanvas,ctx=clear(c);axes(ctx,c.width,c.height);edges.forEach(([i,j,w])=>{ctx.strokeStyle=`rgba(70,105,160,${.04+w*.28})`;ctx.lineWidth=.5+w*2;ctx.beginPath();ctx.moveTo(p[i][0]*c.width,p[i][1]*c.height);ctx.lineTo(p[j][0]*c.width,p[j][1]*c.height);ctx.stroke()});drawPoints(ctx,p,spData.lab,c.width,c.height,3.5);let e=embedCanvas,ectx=clear(e);axes(ectx,e.width,e.height);drawPoints(ectx,emb,spData.lab,e.width,e.height,4)}
+spUpdate.onclick=spectralBuild;spShape.onchange=spectralBuild;spK.oninput=spectralBuild;spSigma.oninput=spectralBuild;spectralBuild();
+
+checkQuiz.onclick=()=>{let a=document.querySelector('input[name=q1]:checked'),b=document.querySelector('input[name=q2]:checked');q1feedback.textContent=!a?'Choose an answer.':a.value==='b'?'Correct — responsibilities are probabilities across components.':'Not quite. A GMM computes a posterior responsibility for every component.';q1feedback.style.color=a&&a.value==='b'?'#087e6d':'#b45309';q2feedback.textContent=!b?'Choose an answer.':b.value==='b'?'Correct — graph connectivity can follow curved manifolds.':'Not quite. The graph captures local connections, then the embedding reveals group structure.';q2feedback.style.color=b&&b.value==='b'?'#087e6d':'#b45309'};
+</script>
+</body></html>
